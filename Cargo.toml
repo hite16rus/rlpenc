@@ -1,0 +1,9 @@
+[package]
+name = "rlpenc"
+version = "0.1.0"
+edition = "2021"
+authors = ["hite16rus"]
+license = "MIT"
+description = "Encode byte strings into RLP and print the hex form"
+
+[dependencies]
