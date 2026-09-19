@@ -1,7 +1,115 @@
 //! Command line front end for the RLP encoder.
+//!
+//! Reads a comma separated token list, encodes it as an RLP list and prints
+//! the result as hex. The `--single` flag encodes the joined tokens as one
+//! byte string instead.
 
-const USAGE: &str = "rlpenc - encode byte strings into RLP and print hex\n\nusage:\n  rlpenc <tokens> [--single]\n";
+mod parse;
+mod rlp;
 
-fn main() {
-    print!("{}", USAGE);
+use std::io::Write;
+use std::process::ExitCode;
+
+use parse::parse_input;
+use rlp::{encode_bytes, encode_list, to_hex};
+
+const USAGE: &str = "\
+rlpenc - encode byte strings into RLP and print hex
+
+usage:
+  rlpenc <tokens> [--single]
+
+arguments:
+  <tokens>       comma separated values, hex (0x01) or literal text (cat)
+
+options:
+  --single       encode the joined tokens as one byte string
+  -h, --help     print this text
+  -V, --version  print the version
+";
+
+/// What the argument parser decided to do.
+enum Command {
+    Help,
+    Version,
+    Encode(Options),
+}
+
+/// Everything needed for one encoding run.
+struct Options {
+    tokens: String,
+    single: bool,
+}
+
+/// Turns the raw argument list into a command.
+fn parse_args(args: &[String]) -> Result<Command, String> {
+    let mut tokens: Option<String> = None;
+    let mut single = false;
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return Ok(Command::Help),
+            "-V" | "--version" => return Ok(Command::Version),
+            "--single" => single = true,
+            other if other.starts_with('-') && other.len() > 1 => {
+                return Err(format!("unknown flag: {}", other));
+            }
+            other => {
+                if tokens.is_some() {
+                    return Err("expected one token argument".to_string());
+                }
+                tokens = Some(other.to_string());
+            }
+        }
+    }
+    match tokens {
+        Some(tokens) => Ok(Command::Encode(Options { tokens, single })),
+        None => Err("missing token argument".to_string()),
+    }
+}
+
+/// Encodes the tokens, writes one hex line and returns the exit code.
+fn run(args: &[String], out: &mut dyn Write) -> i32 {
+    match parse_args(args) {
+        Ok(Command::Help) => {
+            let _ = out.write_all(USAGE.as_bytes());
+            0
+        }
+        Ok(Command::Version) => {
+            let _ = writeln!(out, "rlpenc {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
+        Ok(Command::Encode(options)) => {
+            let items = match parse_input(&options.tokens) {
+                Ok(items) => items,
+                Err(err) => {
+                    let _ = writeln!(out, "error: {}", err);
+                    return 2;
+                }
+            };
+            let encoded = if options.single {
+                let mut joined = Vec::new();
+                for item in &items {
+                    joined.extend_from_slice(item);
+                }
+                encode_bytes(&joined)
+            } else {
+                let encoded_items: Vec<Vec<u8>> =
+                    items.iter().map(|item| encode_bytes(item)).collect();
+                encode_list(&encoded_items)
+            };
+            let _ = writeln!(out, "{}", to_hex(&encoded));
+            0
+        }
+        Err(message) => {
+            let _ = writeln!(out, "error: {}\n\n{}", message, USAGE);
+            2
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut stdout = std::io::stdout();
+    let code = run(&args, &mut stdout);
+    ExitCode::from(code as u8)
 }
