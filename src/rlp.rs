@@ -53,3 +53,46 @@ pub fn to_hex(bytes: &[u8]) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_byte_rules() {
+        assert_eq!(encode_bytes(&[0x00]), vec![0x00]);
+        assert_eq!(encode_bytes(&[0x7f]), vec![0x7f]);
+        assert_eq!(encode_bytes(&[0x80]), vec![0x81, 0x80]);
+    }
+
+    #[test]
+    fn empty_string_is_0x80() {
+        assert_eq!(encode_bytes(&[]), vec![0x80]);
+        assert_eq!(to_hex(&encode_bytes(&[])), "0x80");
+    }
+
+    #[test]
+    fn short_string_uses_short_prefix() {
+        assert_eq!(to_hex(&encode_bytes(b"dog")), "0x83646f67");
+    }
+
+    #[test]
+    fn long_string_switches_to_long_form() {
+        let payload = vec![0x61u8; 56];
+        let encoded = encode_bytes(&payload);
+        assert_eq!(encoded[0], 0xb8);
+        assert_eq!(encoded[1], 56);
+        assert_eq!(encoded.len(), 58);
+    }
+
+    #[test]
+    fn list_of_two_strings() {
+        let items = vec![encode_bytes(b"cat"), encode_bytes(b"dog")];
+        assert_eq!(to_hex(&encode_list(&items)), "0xc88363617483646f67");
+    }
+
+    #[test]
+    fn empty_list_is_0xc0() {
+        assert_eq!(to_hex(&encode_list(&[])), "0xc0");
+    }
+}
