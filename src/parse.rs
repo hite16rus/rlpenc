@@ -75,3 +75,52 @@ fn hex_value(byte: u8) -> Result<u8, ParseError> {
         other => Err(ParseError::BadHexDigit(other as char)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_token_decodes() {
+        assert_eq!(parse_token("0x01").unwrap(), vec![1]);
+        assert_eq!(parse_token("0xdead").unwrap(), vec![0xde, 0xad]);
+    }
+
+    #[test]
+    fn text_token_keeps_utf8() {
+        assert_eq!(parse_token("cat").unwrap(), b"cat".to_vec());
+        assert_eq!(parse_token("hé").unwrap(), "hé".as_bytes().to_vec());
+    }
+
+    #[test]
+    fn uppercase_prefix_and_digits() {
+        assert_eq!(parse_token("0XFF").unwrap(), vec![0xff]);
+    }
+
+    #[test]
+    fn empty_hex_means_empty_bytes() {
+        assert_eq!(parse_token("0x").unwrap(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn odd_hex_is_rejected() {
+        let err = parse_token("0xabc").unwrap_err();
+        assert_eq!(err, ParseError::OddHexDigits("0xabc".to_string()));
+    }
+
+    #[test]
+    fn bad_digit_is_rejected() {
+        assert_eq!(parse_token("0xzz"), Err(ParseError::BadHexDigit('z')));
+    }
+
+    #[test]
+    fn empty_token_is_rejected() {
+        assert_eq!(parse_token("  "), Err(ParseError::EmptyToken));
+    }
+
+    #[test]
+    fn comma_list_splits() {
+        let items = parse_input("0x01, cat ,0x02").unwrap();
+        assert_eq!(items, vec![vec![1], b"cat".to_vec(), vec![2]]);
+    }
+}
