@@ -113,3 +113,58 @@ fn main() -> ExitCode {
     let code = run(&args, &mut stdout);
     ExitCode::from(code as u8)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encode(args: &[&str]) -> String {
+        let owned: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        let mut buffer: Vec<u8> = Vec::new();
+        let code = run(&owned, &mut buffer);
+        assert_eq!(code, 0, "expected success for {:?}", args);
+        String::from_utf8(buffer).expect("utf8 output")
+    }
+
+    #[test]
+    fn three_bytes_become_a_list() {
+        assert_eq!(encode(&["0x01,0x02,0x03"]), "0xc3010203\n");
+    }
+
+    #[test]
+    fn text_tokens_are_encoded_too() {
+        assert_eq!(encode(&["cat,dog"]), "0xc88363617483646f67\n");
+    }
+
+    #[test]
+    fn single_flag_joins_tokens() {
+        assert_eq!(encode(&["--single", "0xde,0xad"]), "0x82dead\n");
+    }
+
+    #[test]
+    fn empty_hex_token_is_empty_string() {
+        assert_eq!(encode(&["0x"]), "0xc180\n");
+    }
+
+    #[test]
+    fn bad_hex_exits_two() {
+        let args = vec!["0xabc".to_string()];
+        let mut buffer = Vec::new();
+        assert_eq!(run(&args, &mut buffer), 2);
+    }
+
+    #[test]
+    fn unknown_flag_exits_two() {
+        let args = vec!["--nope".to_string()];
+        let mut buffer = Vec::new();
+        assert_eq!(run(&args, &mut buffer), 2);
+    }
+
+    #[test]
+    fn help_exits_zero() {
+        let args = vec!["--help".to_string()];
+        let mut buffer = Vec::new();
+        assert_eq!(run(&args, &mut buffer), 0);
+        assert!(String::from_utf8(buffer).unwrap().contains("usage:"));
+    }
+}
